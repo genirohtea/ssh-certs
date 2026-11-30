@@ -1,4 +1,4 @@
-# MANAGED BY TEMPLATE (copied 2026-05-23 from 6bed4) — do not edit. Sync from the source template; user must manage overwrites.
+# MANAGED BY TEMPLATE (copied 2026-11-29 from 42a31) — do not edit. Sync from the source template; user must manage overwrites.
 
 [env]
 # Arbitrary Environment Variables
@@ -8,7 +8,8 @@ PROJECT_NAME = 'ssh-certs'
 # Specify tooling versions
 python = '3.12.2'
 opentofu = '1.8.1'
-# Required by the tofu_tflint / tofu_trivy / tofu_checkov pre-commit hooks.
+# Required by the tofu_* pre-commit hooks.
+terraform-docs = 'latest'
 tflint = 'latest'
 trivy = 'latest'
 checkov = 'latest'
