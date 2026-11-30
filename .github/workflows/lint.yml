@@ -24,8 +24,18 @@ jobs:
       - name: Install uv (provides uvx for the ty hook).
         uses: astral-sh/setup-uv@v10.4.0
 
+      # Install repo tools from .mise.toml (opentofu, terraform-docs, tflint,
+      # trivy, checkov) required by the pre-commit-opentofu hooks.
+      - name: Install tools via mise.
+        uses: jdx/mise-action@v5.4.0
+
       - name: Run the pre-commit linters via prek.
         uses: j178/prek-action@v3.1.1
+        env:
+          # OpenTofu's encryption block references var.state_passphrase during
+          # `tofu init -backend=false` in `tofu_validate` (no state is read).
+          TF_WORKSPACE: default
+          TF_VAR_state_passphrase: dummy-passphrase-for-ci-lint
         with:
           extra-args: --all-files
 
