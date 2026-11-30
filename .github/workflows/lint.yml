@@ -24,10 +24,20 @@ jobs:
       - name: Install uv (provides uvx for the ty hook).
         uses: astral-sh/setup-uv@v10.4.0
 
-      # Install repo tools from .mise.toml (opentofu, terraform-docs, tflint,
-      # trivy, checkov) required by the pre-commit-opentofu hooks.
-      - name: Install tools via mise.
+      # Install OpenTofu tools from .mise.toml. Disable shims so subdirectories
+      # with BWS-backed mise.toml files are not evaluated during linting.
+      - name: Install OpenTofu tools via mise.
         uses: jdx/mise-action@v5.4.0
+        with:
+          install_args: opentofu terraform-docs tflint trivy
+          add_shims_to_path: false
+
+      # Bridgecrew no longer ships standalone checkov_linux_X86_64.zip assets,
+      # so install checkov as a uv tool instead of via mise.
+      - name: Install checkov via uv.
+        run: |
+          uv tool install checkov
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Run the pre-commit linters via prek.
         uses: j178/prek-action@v3.1.1
