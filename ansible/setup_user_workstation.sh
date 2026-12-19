@@ -44,6 +44,8 @@ Available options:
                   from the running ssh-agent, matched by comment "<user>-<env>-<site>")
                   or "generate" (create a local keypair on disk)
 -K, --pqc_kex_policy  Hybrid post-quantum KEX policy: "prefer" (default), "enforce", or "disabled"
+-Q, --pqc_auth        Enable Phase 2 composite PQC user key/certs (requires OpenSSH >= 10.6p2)
+-A, --pqc_auth_policy Composite PQC auth policy when --pqc_auth is set: "prefer" (default, dual-stack) or "enforce"
 EOF
   exit
 }
@@ -60,6 +62,9 @@ add_root='false'
 use_ssh_pass='false'
 user_key_source='agent'
 pqc_kex_policy='prefer'
+pqc_auth_enabled='false'
+pqc_auth_policy='prefer'
+pqc_auth_policy_set='false'
 parse_params() {
   while :; do
     case "${1-}" in
@@ -110,6 +115,12 @@ parse_params() {
         pqc_kex_policy="${2-}"
         shift
         ;;
+      -Q | --pqc_auth) pqc_auth_enabled='true' ;;
+      -A | --pqc_auth_policy)
+        pqc_auth_policy="${2-}"
+        pqc_auth_policy_set='true'
+        shift
+        ;;
       -?*) die "Unknown option: $1" ;;
       *) break ;;
     esac
@@ -146,6 +157,14 @@ parse_params() {
     die "Invalid --pqc_kex_policy: ${pqc_kex_policy} (must be 'prefer', 'enforce', or 'disabled')"
   fi
 
+  if [[ "${pqc_auth_policy}" != "prefer" && "${pqc_auth_policy}" != "enforce" ]]; then
+    die "Invalid --pqc_auth_policy: ${pqc_auth_policy} (must be 'prefer' or 'enforce')"
+  fi
+
+  if [[ "${pqc_auth_policy_set}" == "true" && "${pqc_auth_enabled}" != "true" ]]; then
+    die "--pqc_auth_policy requires --pqc_auth"
+  fi
+
   return 0
 }
 
@@ -166,6 +185,17 @@ msg "- expiry: ${expiry-}"
 msg "- principals: ${principals-}"
 msg "- user_key_source: ${user_key_source-}"
 msg "- pqc_kex_policy: ${pqc_kex_policy-}"
+msg "- pqc_auth_enabled: ${pqc_auth_enabled-}"
+msg "- pqc_auth_policy: ${pqc_auth_policy-}"
+
+if [[ "${pqc_auth_enabled}" == "true" && "${user_key_source}" == "agent" ]]; then
+  msg ""
+  msg "NOTE: --pqc_auth with --user_key_source agent expects a composite PQC key in"
+  msg "      ssh-agent with comment 'ssh-certs ${user}-${env}-${site}-mldsa44-ed25519'."
+  msg "      Bitwarden Desktop SSH Agent does not yet support composite PQC keys;"
+  msg "      use --user_key_source generate or native OpenSSH >= 10.6 ssh-agent."
+  msg ""
+fi
 
 read -p "Please confirm arguments: " -n 1 -r
 echo # move to a new line
@@ -199,7 +229,7 @@ pushd "${ansible_dir}"
 set -x
 
 # shellcheck disable=SC2086
-ansible-playbook setup_user_workstation.yml ${ssh_pass:-} ${verbosity:-} ${tags} --extra-vars '{"site": "'"${site}"'", "env": "'"${env}"'", "user": "'"${user}"'", "expiry": "'"${expiry}"'", "principals": "'"${principals}"'", "domain": "'"${domain}"'", "user_key_source": "'"${user_key_source}"'", "pqc_kex_policy": "'"${pqc_kex_policy}"'" }' -i "${host}", ${localhost_args}
+ansible-playbook setup_user_workstation.yml ${ssh_pass:-} ${verbosity:-} ${tags} --extra-vars '{"site": "'"${site}"'", "env": "'"${env}"'", "user": "'"${user}"'", "expiry": "'"${expiry}"'", "principals": "'"${principals}"'", "domain": "'"${domain}"'", "user_key_source": "'"${user_key_source}"'", "pqc_kex_policy": "'"${pqc_kex_policy}"'", "pqc_auth_enabled": '"${pqc_auth_enabled}"', "pqc_auth_policy": "'"${pqc_auth_policy}"'" }' -i "${host}", ${localhost_args}
 
 # Turn off verbosity
 set -x

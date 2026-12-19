@@ -1,5 +1,7 @@
 ---
 # Installed using ansible-galaxy collection -r requirements.txt
 collections:
+  # >=3.5.1 adds mldsa44-ed25519 support in openssh_keypair (via backend: opensshbin)
   - name: community.crypto
+    version: ">=3.5.1"
   - name: community.general

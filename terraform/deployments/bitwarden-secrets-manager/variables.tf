@@ -78,3 +78,19 @@ variable "rsa_bits" {
     error_message = "The rsa_bits must be at least 3072"
   }
 }
+
+variable "enable_pqc_ca" {
+  description = "Provision parallel composite post-quantum User and Host CAs via OpenSSH >= 10.6 ssh-keygen"
+  default     = false
+  type        = bool
+}
+
+variable "pqc_key_type" {
+  description = "Composite post-quantum OpenSSH key type for PQC CAs (mldsa44-ed25519 in OpenSSH 10.6+; mldsa87-p384 once released)"
+  default     = "mldsa44-ed25519"
+  type        = string
+  validation {
+    condition     = contains(["mldsa44-ed25519", "mldsa87-p384"], var.pqc_key_type)
+    error_message = "The pqc_key_type must be one of the following: mldsa44-ed25519, mldsa87-p384"
+  }
+}

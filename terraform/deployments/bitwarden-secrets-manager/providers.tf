@@ -6,6 +6,10 @@ terraform {
       source  = "bitwarden/bitwarden-secrets"
       version = "~> 1.0"
     }
+    external = {
+      source  = "hashicorp/external"
+      version = "~> 2.3"
+    }
     time = {
       source  = "hashicorp/time"
       version = "~> 0.13"
