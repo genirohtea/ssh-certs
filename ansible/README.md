@@ -30,6 +30,8 @@ Useful flags:
 - `--ansible_user <user>` — user Ansible connects as (default: `root`).
 - `--disable_key_check` — bypass strict host key checking. Use after a certificate expires and your workstation has been configured to enforce it.
 - `--pqc_kex_policy <prefer|enforce|disabled>` — hybrid post-quantum KEX policy for `sshd_config` (default: `prefer`, preferring `mlkem768x25519-sha256` with `sntrup761x25519-sha512` fallback).
+- `--pqc_auth` — enable Phase 2 composite post-quantum host key/certs (`ssh-mldsa44-ed25519`, requires OpenSSH >= 10.6p2).
+- `--pqc_auth_policy <prefer|enforce>` — composite PQC auth policy when `--pqc_auth` is set (default: `prefer` for zero-lockout dual-stack rollout; `enforce` for PQC-only).
 - `--tags <tags>` — run a subset of role tags (`sign_host_key`, `accept_user_ca`).
 
 ### Provision a user workstation
@@ -52,6 +54,9 @@ Useful flags:
 - `--add_root` — include `root` in the certificate principals.
 - `--principals <csv>` — extra principals beyond `--user`.
 - `--pqc_kex_policy <prefer|enforce|disabled>` — hybrid post-quantum KEX policy for `~/.ssh/config` (default: `prefer`).
+- `--pqc_auth` — enable Phase 2 composite post-quantum user key/certs (`ssh-mldsa44-ed25519`, requires OpenSSH >= 10.6p2; use `--user_key_source generate` or native OpenSSH `ssh-agent` since Bitwarden Desktop
+  SSH Agent does not yet support composite PQC keys).
+- `--pqc_auth_policy <prefer|enforce>` — composite PQC auth policy when `--pqc_auth` is set (default: `prefer`).
 - `--tags <tags>` — run a subset of role tags (`sign_user_key`, `accept_host_ca`).
 
 ## Using SSH after setup

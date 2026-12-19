@@ -40,6 +40,8 @@ Available options:
 -S, --use_ssh_pass Use password based ssh authentication
 -p, --principals  The principals to sign the certificate for (in addition to the host)
 -K, --pqc_kex_policy  Hybrid post-quantum KEX policy: "prefer" (default), "enforce", or "disabled"
+-Q, --pqc_auth        Enable Phase 2 composite PQC host key/certs (requires OpenSSH >= 10.6p2)
+-A, --pqc_auth_policy Composite PQC auth policy when --pqc_auth is set: "prefer" (default, dual-stack) or "enforce"
 EOF
   exit
 }
@@ -55,6 +57,9 @@ tags=''
 disable_key_check='false'
 use_ssh_pass='false'
 pqc_kex_policy='prefer'
+pqc_auth_enabled='false'
+pqc_auth_policy='prefer'
+pqc_auth_policy_set='false'
 parse_params() {
   while :; do
     case "${1-}" in
@@ -95,6 +100,12 @@ parse_params() {
         pqc_kex_policy="${2-}"
         shift
         ;;
+      -Q | --pqc_auth) pqc_auth_enabled='true' ;;
+      -A | --pqc_auth_policy)
+        pqc_auth_policy="${2-}"
+        pqc_auth_policy_set='true'
+        shift
+        ;;
       -d | --disable_key_check) disable_key_check='true' ;; # example flag
       -S | --use_ssh_pass) use_ssh_pass='true' ;;           # example flag
       -?*) die "Unknown option: $1" ;;
@@ -124,6 +135,12 @@ parse_params() {
   if [[ "${pqc_kex_policy}" != "prefer" && "${pqc_kex_policy}" != "enforce" && "${pqc_kex_policy}" != "disabled" ]]; then
     die "Invalid --pqc_kex_policy: ${pqc_kex_policy} (must be 'prefer', 'enforce', or 'disabled')"
   fi
+  if [[ "${pqc_auth_policy}" != "prefer" && "${pqc_auth_policy}" != "enforce" ]]; then
+    die "Invalid --pqc_auth_policy: ${pqc_auth_policy} (must be 'prefer' or 'enforce')"
+  fi
+  if [[ "${pqc_auth_policy_set}" == "true" && "${pqc_auth_enabled}" != "true" ]]; then
+    die "--pqc_auth_policy requires --pqc_auth"
+  fi
 
   return 0
 }
@@ -144,6 +161,8 @@ msg "- expiry: ${expiry-}"
 msg "- principals: ${principals-}"
 msg "- use_ssh_pass: ${use_ssh_pass-}"
 msg "- pqc_kex_policy: ${pqc_kex_policy-}"
+msg "- pqc_auth_enabled: ${pqc_auth_enabled-}"
+msg "- pqc_auth_policy: ${pqc_auth_policy-}"
 
 if [[ "${use_ssh_pass}" != "true" ]]; then
   msg ""
@@ -184,7 +203,7 @@ fi
 set -x
 
 # shellcheck disable=SC2086
-ansible-playbook setup_host_server.yml ${ssh_pass:-} ${verbosity:-} -u "${ansible_user}" ${tags} --extra-vars '{"site": "'"${site}"'", "env": "'"${env}"'", "expiry": "'"${expiry}"'", "principals": "'"${principals}"'", "identity": "'"${host}"'", "pqc_kex_policy": "'"${pqc_kex_policy}"'" }' -i "${host}",
+ansible-playbook setup_host_server.yml ${ssh_pass:-} ${verbosity:-} -u "${ansible_user}" ${tags} --extra-vars '{"site": "'"${site}"'", "env": "'"${env}"'", "expiry": "'"${expiry}"'", "principals": "'"${principals}"'", "identity": "'"${host}"'", "pqc_kex_policy": "'"${pqc_kex_policy}"'", "pqc_auth_enabled": '"${pqc_auth_enabled}"', "pqc_auth_policy": "'"${pqc_auth_policy}"'" }' -i "${host}",
 
 # Turn off verbosity
 set -x

@@ -4,7 +4,8 @@ driver:
 platforms:
   - name: instance
     pre_build_image: true
-    image: python:3.12.2-bookworm
+    # Debian 13 (trixie) ships OpenSSH >= 10.0 and provides OpenSSH 10.6p2 via trixie-backports.
+    image: python:3.12-trixie
 provisioner:
   name: ansible
   env:
