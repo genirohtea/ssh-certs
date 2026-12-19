@@ -39,6 +39,7 @@ Available options:
 -E, --expiry      The expiry timeframe of the generated certificate
 -S, --use_ssh_pass Use password based ssh authentication
 -p, --principals  The principals to sign the certificate for (in addition to the host)
+-K, --pqc_kex_policy  Hybrid post-quantum KEX policy: "prefer" (default), "enforce", or "disabled"
 EOF
   exit
 }
@@ -53,6 +54,7 @@ die() {
 tags=''
 disable_key_check='false'
 use_ssh_pass='false'
+pqc_kex_policy='prefer'
 parse_params() {
   while :; do
     case "${1-}" in
@@ -89,6 +91,10 @@ parse_params() {
         extra_principals="${2-}"
         shift
         ;;
+      -K | --pqc_kex_policy)
+        pqc_kex_policy="${2-}"
+        shift
+        ;;
       -d | --disable_key_check) disable_key_check='true' ;; # example flag
       -S | --use_ssh_pass) use_ssh_pass='true' ;;           # example flag
       -?*) die "Unknown option: $1" ;;
@@ -115,6 +121,9 @@ parse_params() {
   if [[ -z "${ansible_user-}" ]]; then
     ansible_user="root"
   fi
+  if [[ "${pqc_kex_policy}" != "prefer" && "${pqc_kex_policy}" != "enforce" && "${pqc_kex_policy}" != "disabled" ]]; then
+    die "Invalid --pqc_kex_policy: ${pqc_kex_policy} (must be 'prefer', 'enforce', or 'disabled')"
+  fi
 
   return 0
 }
@@ -134,6 +143,7 @@ msg "- ansible_user: ${ansible_user-}"
 msg "- expiry: ${expiry-}"
 msg "- principals: ${principals-}"
 msg "- use_ssh_pass: ${use_ssh_pass-}"
+msg "- pqc_kex_policy: ${pqc_kex_policy-}"
 
 if [[ "${use_ssh_pass}" != "true" ]]; then
   msg ""
@@ -174,7 +184,7 @@ fi
 set -x
 
 # shellcheck disable=SC2086
-ansible-playbook setup_host_server.yml ${ssh_pass:-} ${verbosity:-} -u "${ansible_user}" ${tags} --extra-vars '{"site": "'"${site}"'", "env": "'"${env}"'", "expiry": "'"${expiry}"'", "principals": "'"${principals}"'", "identity": "'"${host}"'" }' -i "${host}",
+ansible-playbook setup_host_server.yml ${ssh_pass:-} ${verbosity:-} -u "${ansible_user}" ${tags} --extra-vars '{"site": "'"${site}"'", "env": "'"${env}"'", "expiry": "'"${expiry}"'", "principals": "'"${principals}"'", "identity": "'"${host}"'", "pqc_kex_policy": "'"${pqc_kex_policy}"'" }' -i "${host}",
 
 # Turn off verbosity
 set -x
