@@ -10,7 +10,9 @@ resource "time_static" "rotate" {
 }
 
 resource "tls_private_key" "userca-key" {
-  algorithm = var.key_type
+  algorithm   = var.key_type
+  ecdsa_curve = var.key_type == "ECDSA" ? var.ecdsa_curve : null
+  rsa_bits    = var.key_type == "RSA" ? var.rsa_bits : null
   lifecycle {
     replace_triggered_by = [
       time_static.rotate
@@ -19,7 +21,9 @@ resource "tls_private_key" "userca-key" {
 }
 
 resource "tls_private_key" "hostca-key" {
-  algorithm = var.key_type
+  algorithm   = var.key_type
+  ecdsa_curve = var.key_type == "ECDSA" ? var.ecdsa_curve : null
+  rsa_bits    = var.key_type == "RSA" ? var.rsa_bits : null
   lifecycle {
     replace_triggered_by = [
       time_static.rotate

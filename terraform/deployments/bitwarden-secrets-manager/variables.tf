@@ -58,3 +58,23 @@ variable "key_type" {
     error_message = "The key_type must be one of the following: ECDSA, RSA, ED25519"
   }
 }
+
+variable "ecdsa_curve" {
+  description = "Elliptic curve used when key_type is ECDSA (P384 recommended as classical fallback)"
+  default     = "P384"
+  type        = string
+  validation {
+    condition     = contains(["P256", "P384", "P521"], var.ecdsa_curve)
+    error_message = "The ecdsa_curve must be one of the following: P256, P384, P521"
+  }
+}
+
+variable "rsa_bits" {
+  description = "Key size in bits when key_type is RSA (minimum 3072)"
+  default     = 4096
+  type        = number
+  validation {
+    condition     = var.rsa_bits >= 3072
+    error_message = "The rsa_bits must be at least 3072"
+  }
+}

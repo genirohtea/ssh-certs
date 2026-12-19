@@ -29,6 +29,7 @@ Useful flags:
 
 - `--ansible_user <user>` — user Ansible connects as (default: `root`).
 - `--disable_key_check` — bypass strict host key checking. Use after a certificate expires and your workstation has been configured to enforce it.
+- `--pqc_kex_policy <prefer|enforce|disabled>` — hybrid post-quantum KEX policy for `sshd_config` (default: `prefer`, preferring `mlkem768x25519-sha256` with `sntrup761x25519-sha512` fallback).
 - `--tags <tags>` — run a subset of role tags (`sign_host_key`, `accept_user_ca`).
 
 ### Provision a user workstation
@@ -50,6 +51,7 @@ Useful flags:
 
 - `--add_root` — include `root` in the certificate principals.
 - `--principals <csv>` — extra principals beyond `--user`.
+- `--pqc_kex_policy <prefer|enforce|disabled>` — hybrid post-quantum KEX policy for `~/.ssh/config` (default: `prefer`).
 - `--tags <tags>` — run a subset of role tags (`sign_user_key`, `accept_host_ca`).
 
 ## Using SSH after setup
@@ -73,13 +75,13 @@ Check what your user certificate actually authorizes:
 ssh-keygen -L -f ~/.ssh/<user>-<env>-<site>-cert.pub
 ```
 
-Look at the `Principals:`, `Valid:` window, and the CA fingerprint. To confirm the server is presenting a host certificate (rather than a raw host key), run:
+Look at the `Principals:`, `Valid:` window, and the CA fingerprint. To confirm the server is presenting a host certificate (rather than a raw host key) and negotiating hybrid post-quantum key exchange, run:
 
 ```bash
-ssh -v <host> 2>&1 | grep -i 'Server host certificate\|cert-authority'
+ssh -v <host> 2>&1 | grep -iE 'Server host certificate|cert-authority|kex: algorithm'
 ```
 
-You should see the server's host certificate being accepted via your `@cert-authority` line.
+You should see the server's host certificate being accepted via your `@cert-authority` line and `kex: algorithm: mlkem768x25519-sha256` (or `sntrup761x25519-sha512` on OpenSSH 9.x).
 
 ### When things stop working
 
