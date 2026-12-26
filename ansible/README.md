@@ -53,11 +53,14 @@ Useful flags:
 - `--tags <tags>` — run a subset of role tags (`sign_user_key`, `accept_host_ca`). Use `--tags accept_host_ca` to regenerate `~/.ssh/config` and `~/.ssh/known_hosts` without re-signing the user certificate.
 - `--default_ssh_user <user>` — override the default `User` emitted in the primary `Host <domain>` stanza (role default: `root`).
 - `--host_user <hosts=user>` — repeatable per-host `User` override emitted before `Host <domain>` (OpenSSH first-match-wins), e.g.
-  `--host_user nas-prod-0.internal.klaus.geniroh.com,frigate.internal.klaus.geniroh.com=geniroh`.
+  `--host_user nas-prod-0.internal.klaus.geniroh.com,frigate.internal.klaus.geniroh.com=geniroh`. CLI `--host_user` entries are **additive**: they are passed via `cli_ssh_config_host_overrides` and prepended
+  ahead of any site overrides loaded from `vars/workstation_*.yml`, so CLI entries take first-match precedence on overlapping hosts while preserving the remaining site defaults.
 
-Site-specific defaults live in `vars/workstation_<env>_<site>.yml` (or `vars/workstation_<site>.yml`) and are loaded automatically by `setup_user_workstation.yml` (including with `--tags accept_host_ca`). For
-`prod`/`klaus`, [`vars/workstation_prod_klaus.yml`](vars/workstation_prod_klaus.yml) configures `User geniroh` for NixOS hosts (`nas-prod-0.internal.klaus.geniroh.com`, `frigate.internal.klaus.geniroh.com`,
-`frigate-prod-0.internal.klaus.geniroh.com`) ahead of `Host *klaus.geniroh.com` (`User root`). Passing `--host_user` or `--default_ssh_user` on the CLI overrides those defaults.
+Site-specific defaults live in `vars/workstation_<env>_<site>.yml` (or `vars/workstation_<site>.yml`, matched case-insensitively on lowercase `<env>`/`<site>`) and are loaded automatically by
+`setup_user_workstation.yml` (including with `--tags accept_host_ca`). For `prod`/`klaus`, [`vars/workstation_prod_klaus.yml`](vars/workstation_prod_klaus.yml) configures `User geniroh` for NixOS hosts
+(`nas-prod-0.internal.klaus.geniroh.com`, `frigate.internal.klaus.geniroh.com`, `frigate-prod-0.internal.klaus.geniroh.com`) ahead of `Host *klaus.geniroh.com` (`User root`). Passing `--host_user` on the CLI
+prepends additional overrides ahead of those site defaults (to replace site defaults completely, pass `--extra-vars '{"ssh_config_host_overrides": [...]}'` directly to `ansible-playbook`). Passing
+`--default_ssh_user` overrides the primary `Host <domain>` default `User`.
 
 ## Using SSH after setup
 

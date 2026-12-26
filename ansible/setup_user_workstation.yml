@@ -11,6 +11,54 @@
 - name: "Setup the User Workstation to use SSH certificates"
   hosts: all
   pre_tasks:
+    - name: "Check ssh_certificates role defaults file exists"
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/roles/ssh_certificates/defaults/main.yml"
+        follow: true
+      delegate_to: localhost
+      become: false
+      register: ssh_certificates_role_defaults_stat
+      tags:
+        - always
+
+    - name: "Fail if ssh_certificates role submodule is uninitialized"
+      ansible.builtin.assert:
+        that:
+          - ssh_certificates_role_defaults_stat.stat.exists
+          - ssh_certificates_role_defaults_stat.stat.isreg
+        fail_msg: >-
+          The ansible/roles/ssh_certificates submodule is missing or uninitialized
+          ({{ playbook_dir }}/roles/ssh_certificates/defaults/main.yml not found).
+          Run `git submodule update --init --recursive` before executing this playbook.
+      tags:
+        - always
+
+    - name: "Read ssh_certificates role defaults"
+      ansible.builtin.slurp:
+        src: "{{ playbook_dir }}/roles/ssh_certificates/defaults/main.yml"
+      delegate_to: localhost
+      become: false
+      register: ssh_certificates_role_defaults_raw
+      tags:
+        - always
+
+    - name: "Verify ssh_certificates role supports per-host SSH config overrides"
+      ansible.builtin.assert:
+        that:
+          - ssh_certificates_role_defaults is mapping
+          - "'ssh_config_default_user' in ssh_certificates_role_defaults"
+          - "'ssh_config_host_overrides' in ssh_certificates_role_defaults"
+        fail_msg: >-
+          The pinned ansible/roles/ssh_certificates submodule does not define
+          `ssh_config_default_user` and `ssh_config_host_overrides` in
+          {{ playbook_dir }}/roles/ssh_certificates/defaults/main.yml.
+          Update the ssh_certificates submodule to a revision that includes
+          per-host SSH config override support (genirohtea/ssh-certs-ansible#4).
+      vars:
+        ssh_certificates_role_defaults: "{{ ssh_certificates_role_defaults_raw.content | b64decode | from_yaml }}"
+      tags:
+        - always
+
     - name: "Load site-specific workstation SSH overrides if present"
       ansible.builtin.include_vars:
         file: "{{ item }}"
@@ -20,8 +68,8 @@
             'ansible.builtin.first_found',
             {
               'files': [
-                'vars/workstation_' ~ env ~ '_' ~ site ~ '.yml',
-                'vars/workstation_' ~ site ~ '.yml',
+                'vars/workstation_' ~ (env | lower) ~ '_' ~ (site | lower) ~ '.yml',
+                'vars/workstation_' ~ (site | lower) ~ '.yml',
               ],
               'skip': true,
             }
@@ -32,6 +80,24 @@
           )
           else []
         }}
+      tags:
+        - always
+
+    - name: "Validate cli_ssh_config_host_overrides is a list when provided"
+      ansible.builtin.assert:
+        that:
+          - cli_ssh_config_host_overrides is sequence
+          - cli_ssh_config_host_overrides is not string
+          - cli_ssh_config_host_overrides is not mapping
+        fail_msg: "cli_ssh_config_host_overrides must be a list of {hosts, user} override mappings."
+      when: cli_ssh_config_host_overrides is defined
+      tags:
+        - always
+
+    - name: "Prepend CLI SSH host overrides ahead of site defaults"
+      ansible.builtin.set_fact:
+        ssh_config_host_overrides: "{{ (cli_ssh_config_host_overrides | default([])) + (ssh_config_host_overrides | default([])) }}"
+      when: cli_ssh_config_host_overrides is defined
       tags:
         - always
   roles:
