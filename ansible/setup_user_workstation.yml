@@ -10,6 +10,30 @@
 
 - name: "Setup the User Workstation to use SSH certificates"
   hosts: all
+  pre_tasks:
+    - name: "Load site-specific workstation SSH overrides if present"
+      ansible.builtin.include_vars:
+        file: "{{ item }}"
+      loop: >-
+        {{
+          query(
+            'ansible.builtin.first_found',
+            {
+              'files': [
+                'vars/workstation_' ~ env ~ '_' ~ site ~ '.yml',
+                'vars/workstation_' ~ site ~ '.yml',
+              ],
+              'skip': true,
+            }
+          )
+          if (
+            env is defined and env is string and env is not regex('[\r\n]') and env is match('^[A-Za-z0-9_-]+$')
+            and site is defined and site is string and site is not regex('[\r\n]') and site is match('^[A-Za-z0-9_-]+$')
+          )
+          else []
+        }}
+      tags:
+        - always
   roles:
     - role: ssh_certificates
       vars:

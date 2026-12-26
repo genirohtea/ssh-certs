@@ -43,6 +43,9 @@ Available options:
 -k, --user_key_source  Source of the user SSH key to sign: "agent" (default — pull
                   from the running ssh-agent, matched by comment "<user>-<env>-<site>")
                   or "generate" (create an Ed25519 keypair on disk)
+--default_ssh_user Override default User in the primary Host <domain> stanza (role default: root)
+--host_user       Repeatable per-host User override emitted before Host <domain>, in the form
+                  "<host_pattern>[,<host_pattern>...]=<user>" (overrides vars/workstation_*.yml)
 EOF
   exit
 }
@@ -58,6 +61,9 @@ tags=''
 add_root='false'
 use_ssh_pass='false'
 user_key_source='agent'
+default_ssh_user=''
+has_default_ssh_user='false'
+host_user_overrides=()
 parse_params() {
   while :; do
     case "${1-}" in
@@ -104,6 +110,15 @@ parse_params() {
         user_key_source="${2-}"
         shift
         ;;
+      --default_ssh_user)
+        has_default_ssh_user='true'
+        default_ssh_user="${2-}"
+        shift
+        ;;
+      --host_user)
+        host_user_overrides+=("${2-}")
+        shift
+        ;;
       -?*) die "Unknown option: $1" ;;
       *) break ;;
     esac
@@ -136,6 +151,34 @@ parse_params() {
     die "Invalid --user_key_source: ${user_key_source} (must be 'agent' or 'generate')"
   fi
 
+  if [[ "${has_default_ssh_user}" == "true" ]]; then
+    if [[ -z "${default_ssh_user}" || ! "${default_ssh_user}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      die "Invalid --default_ssh_user: '${default_ssh_user}'"
+    fi
+  fi
+
+  for spec in "${host_user_overrides[@]+"${host_user_overrides[@]}"}"; do
+    if [[ "${spec}" != *=* ]]; then
+      die "Invalid --host_user '${spec}' (expected '<host_pattern>[,<host_pattern>...]=<user>')"
+    fi
+    local hosts_csv="${spec%%=*}"
+    local override_user="${spec#*=}"
+    if [[ -z "${hosts_csv}" || -z "${override_user}" || ! "${override_user}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      die "Invalid --host_user '${spec}' (expected non-empty host pattern(s) and valid username)"
+    fi
+    local IFS=','
+    local host_tokens=()
+    read -r -a host_tokens <<<"${hosts_csv}"
+    if [[ ${#host_tokens[@]} -eq 0 || "${hosts_csv}" == *, || "${hosts_csv}" == ,* || "${hosts_csv}" == *,,* ]]; then
+      die "Invalid --host_user '${spec}' (empty host pattern)"
+    fi
+    for token in "${host_tokens[@]}"; do
+      if [[ -z "${token}" || ! "${token}" =~ ^[!A-Za-z0-9._*?:-]+$ ]]; then
+        die "Invalid host pattern '${token}' in --host_user '${spec}'"
+      fi
+    done
+  done
+
   return 0
 }
 
@@ -155,6 +198,12 @@ msg "- domain: ${domain-}"
 msg "- expiry: ${expiry-}"
 msg "- principals: ${principals-}"
 msg "- user_key_source: ${user_key_source-}"
+if [[ -n "${default_ssh_user}" ]]; then
+  msg "- default_ssh_user: ${default_ssh_user}"
+fi
+if [[ ${#host_user_overrides[@]} -gt 0 ]]; then
+  msg "- host_user overrides: ${host_user_overrides[*]}"
+fi
 
 read -p "Please confirm arguments: " -n 1 -r
 echo # move to a new line
@@ -184,11 +233,43 @@ fi
 
 pushd "${ansible_dir}"
 
+extra_vars_json=$(
+  EXTRA_SITE="${site}" \
+    EXTRA_ENV="${env}" \
+    EXTRA_USER="${user}" \
+    EXTRA_EXPIRY="${expiry}" \
+    EXTRA_PRINCIPALS="${principals}" \
+    EXTRA_DOMAIN="${domain}" \
+    EXTRA_USER_KEY_SOURCE="${user_key_source}" \
+    EXTRA_DEFAULT_SSH_USER="${default_ssh_user}" \
+    python3 -c '
+import json, os, sys
+data = {
+    "site": os.environ["EXTRA_SITE"],
+    "env": os.environ["EXTRA_ENV"],
+    "user": os.environ["EXTRA_USER"],
+    "expiry": os.environ["EXTRA_EXPIRY"],
+    "principals": os.environ["EXTRA_PRINCIPALS"],
+    "domain": os.environ["EXTRA_DOMAIN"],
+    "user_key_source": os.environ["EXTRA_USER_KEY_SOURCE"],
+}
+if os.environ["EXTRA_DEFAULT_SSH_USER"]:
+    data["ssh_config_default_user"] = os.environ["EXTRA_DEFAULT_SSH_USER"]
+if len(sys.argv) > 1:
+    overrides = []
+    for spec in sys.argv[1:]:
+        hosts_csv, override_user = spec.split("=", 1)
+        overrides.append({"hosts": hosts_csv.split(","), "user": override_user})
+    data["ssh_config_host_overrides"] = overrides
+print(json.dumps(data))
+' "${host_user_overrides[@]+"${host_user_overrides[@]}"}"
+)
+
 # Turn on verbosity to see the ansible run command
 set -x
 
 # shellcheck disable=SC2086
-ansible-playbook setup_user_workstation.yml ${ssh_pass:-} ${verbosity:-} ${tags} --extra-vars '{"site": "'"${site}"'", "env": "'"${env}"'", "user": "'"${user}"'", "expiry": "'"${expiry}"'", "principals": "'"${principals}"'", "domain": "'"${domain}"'", "user_key_source": "'"${user_key_source}"'" }' -i "${host}", ${localhost_args}
+ansible-playbook setup_user_workstation.yml ${ssh_pass:-} ${verbosity:-} ${tags} --extra-vars "${extra_vars_json}" -i "${host}", ${localhost_args}
 
 # Turn off verbosity
 set -x
