@@ -94,3 +94,19 @@ jobs:
           BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }}
 
 # END MANAGED TEMPLATE — add custom content below
+
+  test-submodule-contract:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the codebase with submodules
+        uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Verify pinned ssh_certificates submodule contract
+        run: REQUIRE_SUBMODULES=1 uv run --with typer --with pytest pytest tests/setup_user_workstation_test.py -k test_pinned_submodule_defines_host_override_defaults

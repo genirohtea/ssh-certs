@@ -1,0 +1,23 @@
+---
+# Site-specific workstation SSH client overrides for prod/klaus.
+# Loaded automatically by setup_user_workstation.yml when `env == "prod"` and
+# `site == "klaus"`. CLI `--host_user` entries are prepended ahead of these
+# site defaults (CLI wins on overlapping hosts while preserving the remaining
+# overrides); passing `--extra-vars ssh_config_host_overrides=...` directly to
+# `ansible-playbook` replaces them entirely.
+#
+# NixOS hosts enforce `PermitRootLogin = "no"` and `AllowUsers = [ "geniroh" ]`
+# (klaus-homelab/{nas,frigate}/nixos/modules/ssh.nix), while Proxmox hosts
+# (`watt`, `curie`) and network gear keep the wildcard `User root` default
+# under `Host *klaus.geniroh.com`.
+#
+# Verified hostnames (unifi-terraform + klaus-homelab):
+#   - nas-prod-0.internal.klaus.geniroh.com     (UniFi static A -> 172.16.20.199)
+#   - frigate.internal.klaus.geniroh.com        (UniFi DHCP A   -> 172.16.70.103)
+#   - frigate-prod-0.internal.klaus.geniroh.com (NixOS hostname / HostKeyAlias)
+ssh_config_host_overrides:
+  - hosts:
+      - "nas-prod-0.internal.klaus.geniroh.com"
+      - "frigate.internal.klaus.geniroh.com"
+      - "frigate-prod-0.internal.klaus.geniroh.com"
+    user: "geniroh"
