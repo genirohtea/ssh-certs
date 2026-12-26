@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -18,6 +19,14 @@ ANSIBLE_DIR = REPO_ROOT / "ansible"
 PLAYBOOK = ANSIBLE_DIR / "setup_user_workstation.yml"
 SCRIPT = ANSIBLE_DIR / "setup_user_workstation.sh"
 KLAUS_VARS = ANSIBLE_DIR / "vars" / "workstation_prod_klaus.yml"
+ROLE_SUBMODULE_DIR = ANSIBLE_DIR / "roles" / "ssh_certificates"
+ROLE_DEFAULTS = ROLE_SUBMODULE_DIR / "defaults" / "main.yml"
+ROLE_TASKS_MAIN = ROLE_SUBMODULE_DIR / "tasks" / "main.yml"
+
+
+def _strip_yaml_comments(text: str) -> str:
+    """Remove full-line YAML comments so commented directives never satisfy assertions."""
+    return "\n".join(line for line in text.splitlines() if not re.match(r"^\s*#", line))
 
 
 def _load_yaml_optional(path: Path) -> Any | None:
@@ -385,3 +394,133 @@ class SetupUserWorkstationTest(unittest.TestCase):
                     expected_error_regex,
                     msg=f"Unexpected stderr for {bad_args}: {proc.stderr!r}",
                 )
+
+    def test_pinned_submodule_defines_host_override_defaults(self) -> None:
+        """Enforce that the pinned ssh_certificates submodule supports host User overrides."""
+        require_submodules = os.environ.get(
+            "REQUIRE_SUBMODULES",
+            "",
+        ).strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        if not require_submodules and not ROLE_DEFAULTS.is_file():
+            self.skipTest(
+                "ssh_certificates submodule not checked out "
+                "(set REQUIRE_SUBMODULES=1 to require it)",
+            )
+
+        self.assertTrue(
+            ROLE_DEFAULTS.is_file(),
+            msg=(
+                f"Expected pinned submodule defaults at {ROLE_DEFAULTS}; "
+                "run `git submodule update --init --recursive`."
+            ),
+        )
+        self.assertTrue(
+            ROLE_TASKS_MAIN.is_file(),
+            msg=(
+                f"Expected pinned submodule tasks at {ROLE_TASKS_MAIN}; "
+                "run `git submodule update --init --recursive`."
+            ),
+        )
+
+        parsed_defaults = _load_yaml_optional(ROLE_DEFAULTS)
+        if parsed_defaults is not None:
+            self.assertIsInstance(parsed_defaults, dict)
+            self.assertIn(
+                "ssh_config_default_user",
+                parsed_defaults,
+                msg=(
+                    "Pinned ssh_certificates submodule does not define "
+                    "`ssh_config_default_user` in defaults/main.yml "
+                    "(requires genirohtea/ssh-certs-ansible#4)."
+                ),
+            )
+            self.assertIn(
+                "ssh_config_host_overrides",
+                parsed_defaults,
+                msg=(
+                    "Pinned ssh_certificates submodule does not define "
+                    "`ssh_config_host_overrides` in defaults/main.yml "
+                    "(requires genirohtea/ssh-certs-ansible#4)."
+                ),
+            )
+        else:
+            defaults_text = _strip_yaml_comments(
+                ROLE_DEFAULTS.read_text(encoding="utf-8"),
+            )
+            self.assertRegex(
+                defaults_text,
+                r"(?m)^ssh_config_default_user:",
+                msg=(
+                    "Pinned ssh_certificates submodule does not define "
+                    "`ssh_config_default_user:` in defaults/main.yml "
+                    "(requires genirohtea/ssh-certs-ansible#4)."
+                ),
+            )
+            self.assertRegex(
+                defaults_text,
+                r"(?m)^ssh_config_host_overrides:",
+                msg=(
+                    "Pinned ssh_certificates submodule does not define "
+                    "`ssh_config_host_overrides:` in defaults/main.yml "
+                    "(requires genirohtea/ssh-certs-ansible#4)."
+                ),
+            )
+
+        parsed_tasks = _load_yaml_optional(ROLE_TASKS_MAIN)
+        if parsed_tasks is not None:
+            self.assertIsInstance(parsed_tasks, list)
+            accept_tasks = [
+                task
+                for play_block in parsed_tasks
+                if isinstance(play_block, dict)
+                for task in play_block.get("block", [])
+                if isinstance(task, dict)
+                and isinstance(task.get("ansible.builtin.include_tasks"), dict)
+                and task["ansible.builtin.include_tasks"].get("file")
+                == "accept_host_ca.yml"
+            ]
+            self.assertEqual(
+                len(accept_tasks),
+                1,
+                msg="Expected one include_tasks entry for accept_host_ca.yml in tasks/main.yml",
+            )
+            raw_tags = accept_tasks[0].get("tags", [])
+            tags = [raw_tags] if isinstance(raw_tags, str) else list(raw_tags)
+            self.assertIn(
+                "accept_host_ca",
+                tags,
+                msg=(
+                    "Pinned ssh_certificates submodule tasks/main.yml does not tag "
+                    "accept_host_ca.yml include_tasks with `accept_host_ca` "
+                    "(requires genirohtea/ssh-certs-ansible#4)."
+                ),
+            )
+        else:
+            tasks_text = _strip_yaml_comments(
+                ROLE_TASKS_MAIN.read_text(encoding="utf-8"),
+            )
+            task_chunks = re.split(r"(?m)^(?=\s*-\s+name:)", tasks_text)
+            matching = [
+                chunk
+                for chunk in task_chunks
+                if 'file: "accept_host_ca.yml"' in chunk
+                or "file: accept_host_ca.yml" in chunk
+            ]
+            self.assertEqual(
+                len(matching),
+                1,
+                msg="Expected one include_tasks entry for accept_host_ca.yml in tasks/main.yml",
+            )
+            self.assertRegex(
+                matching[0],
+                r"(?m)(^\s*-\s+accept_host_ca\s*$|^\s*tags:\s*(?:accept_host_ca|\[[^\]]*\baccept_host_ca\b[^\]]*\])\s*$)",
+                msg=(
+                    "Pinned ssh_certificates submodule tasks/main.yml does not tag "
+                    "accept_host_ca.yml include_tasks with `accept_host_ca` "
+                    "(requires genirohtea/ssh-certs-ansible#4)."
+                ),
+            )
